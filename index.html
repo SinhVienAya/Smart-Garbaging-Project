@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Giám sát mức rác thông minh</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 20px;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.35rem;
+      }
+      .sub {
+        color: #94a3b8;
+        font-size: 0.9rem;
+        margin-bottom: 18px;
+      }
+      .power-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #0f172a;
+        padding: 12px 14px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+        border: 1px solid #334155;
+      }
+      .power-btn {
+        border: none;
+        border-radius: 10px;
+        padding: 9px 16px;
+        font-weight: 700;
+        cursor: pointer;
+        color: #fff;
+        background: #22c55e;
+      }
+      .power-btn.is-on {
+        background: #ef4444;
+      }
+      .percent-box {
+        font-size: 3.2rem;
+        font-weight: 700;
+        text-align: center;
+        margin: 10px 0;
+      }
+      .bar-bg {
+        width: 100%;
+        height: 18px;
+        background: #0f172a;
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 18px;
+      }
+      .bar-fill {
+        height: 100%;
+        width: 0%;
+        background: #22c55e;
+        transition:
+          width 0.4s ease,
+          background-color 0.3s ease;
+      }
+      .status {
+        padding: 12px 14px;
+        border-radius: 12px;
+        font-weight: 600;
+        text-align: center;
+        background: rgba(34, 197, 94, 0.15);
+        color: #4ade80;
+        border: 1px solid rgba(34, 197, 94, 0.35);
+      }
+      .status.full {
+        background: rgba(239, 68, 68, 0.18);
+        color: #f87171;
+        border-color: rgba(239, 68, 68, 0.4);
+      }
+      .status.off {
+        background: rgba(148, 163, 184, 0.14);
+        color: #cbd5e1;
+        border-color: rgba(148, 163, 184, 0.3);
+      }
+      .meta {
+        margin-top: 16px;
+        font-size: 0.82rem;
+        color: #94a3b8;
+        display: flex;
+        justify-content: space-between;
+      }
+      .err {
+        margin-top: 12px;
+        font-size: 0.85rem;
+        color: #fbbf24;
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Smart Garbaging</h1>
+      <div class="sub">Theo dõi và bật/tắt hệ thống từ xa</div>
+
+      <div class="power-row">
+        <span id="powerLabel">Hệ thống: ĐANG TẮT</span>
+        <button class="power-btn" id="powerBtn" onclick="togglePower()">
+          BẬT HỆ THỐNG
+        </button>
+      </div>
+
+      <div class="percent-box" id="percentText">--%</div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="barFill"></div>
+      </div>
+
+      <div class="status off" id="statusBox">HỆ THỐNG ĐANG TẮT</div>
+
+      <div class="meta">
+        <span id="deviceState">Thiết bị: --</span>
+        <span id="lastUpdate">Cập nhật: --</span>
+      </div>
+      <div class="err" id="errText"></div>
+    </div>
+
+    <script>
+      const BLYNK_SERVER = "https://sgp1.blynk.cloud";
+      const AUTH_TOKEN = "8RL3o_KyYFj8KobR4iR6vnqRgguW0dGw";
+      const FULL_THRESHOLD = 80;
+
+      let currentPower = 0; // 0 = tắt, 1 = bật
+
+      const powerLabel = document.getElementById("powerLabel");
+      const powerBtn = document.getElementById("powerBtn");
+      const percentText = document.getElementById("percentText");
+      const barFill = document.getElementById("barFill");
+      const statusBox = document.getElementById("statusBox");
+      const deviceState = document.getElementById("deviceState");
+      const lastUpdate = document.getElementById("lastUpdate");
+      const errText = document.getElementById("errText");
+
+      function renderPowerUI(state) {
+        currentPower = state === 1 ? 1 : 0;
+        if (currentPower === 1) {
+          powerLabel.textContent = "Hệ thống: ĐANG BẬT";
+          powerBtn.textContent = "TẮT HỆ THỐNG";
+          powerBtn.classList.add("is-on");
+        } else {
+          powerLabel.textContent = "Hệ thống: ĐANG TẮT";
+          powerBtn.textContent = "BẬT HỆ THỐNG";
+          powerBtn.classList.remove("is-on");
+          statusBox.textContent = "HỆ THỐNG ĐANG TẮT";
+          statusBox.className = "status off";
+        }
+      }
+
+      async function togglePower() {
+        const nextState = currentPower === 1 ? 0 : 1;
+        try {
+          const res = await fetch(
+            `${BLYNK_SERVER}/external/api/update?token=${AUTH_TOKEN}&V1=${nextState}`,
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          renderPowerUI(nextState);
+          errText.textContent = "";
+        } catch (e) {
+          errText.textContent = "Không gửi được lệnh bật/tắt lên Blynk.";
+        }
+      }
+
+      function renderPercent(rawVal) {
+        let val = Number(rawVal);
+        if (Number.isNaN(val)) return;
+        val = Math.max(0, Math.min(100, Math.round(val)));
+
+        percentText.textContent = `${val}%`;
+        barFill.style.width = `${val}%`;
+
+        if (currentPower === 0) {
+          barFill.style.backgroundColor = "#64748b";
+          statusBox.textContent = "HỆ THỐNG ĐANG TẮT";
+          statusBox.className = "status off";
+          return;
+        }
+
+        if (val >= FULL_THRESHOLD) {
+          barFill.style.backgroundColor = "#ef4444";
+          statusBox.textContent = "CẢNH BÁO: THÙNG RÁC ĐẦY";
+          statusBox.className = "status full";
+        } else {
+          barFill.style.backgroundColor = "#22c55e";
+          statusBox.textContent = "TRẠNG THÁI: BÌNH THƯỜNG";
+          statusBox.className = "status";
+        }
+      }
+
+      async function syncAll() {
+        try {
+          const [v0Res, v1Res, connRes] = await Promise.all([
+            fetch(`${BLYNK_SERVER}/external/api/get?token=${AUTH_TOKEN}&V0`),
+            fetch(`${BLYNK_SERVER}/external/api/get?token=${AUTH_TOKEN}&V1`),
+            fetch(
+              `${BLYNK_SERVER}/external/api/isHardwareConnected?token=${AUTH_TOKEN}`,
+            ),
+          ]);
+
+          if (v1Res.ok) {
+            const v1Text = await v1Res.text();
+            renderPowerUI(Number(v1Text));
+          }
+
+          if (v0Res.ok) {
+            const v0Text = await v0Res.text();
+            renderPercent(v0Text);
+          }
+
+          if (connRes.ok) {
+            const isOnline = await connRes.text();
+            deviceState.textContent =
+              isOnline === "true" ? "Thiết bị: Online" : "Thiết bị: Offline";
+          }
+
+          const now = new Date();
+          lastUpdate.textContent = `Cập nhật: ${now.toLocaleTimeString("vi-VN")}`;
+          errText.textContent = "";
+        } catch (e) {
+          errText.textContent = "Chưa lấy được dữ liệu từ Blynk.";
+        }
+      }
+
+      syncAll();
+      setInterval(syncAll, 2000);
+    </script>
+  </body>
+</html>
