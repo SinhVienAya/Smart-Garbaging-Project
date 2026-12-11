@@ -43,10 +43,11 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
         background: #0f172a;
         padding: 12px 14px;
         border-radius: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 12px;
         border: 1px solid #334155;
       }
       .power-btn {
@@ -57,9 +58,28 @@
         cursor: pointer;
         color: #fff;
         background: #22c55e;
+        white-space: nowrap;
       }
       .power-btn.is-on {
         background: #ef4444;
+      }
+      .wifi-reset-btn {
+        width: 100%;
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-weight: 700;
+        cursor: pointer;
+        color: #fde68a;
+        background: rgba(245, 158, 11, 0.14);
+        margin-bottom: 16px;
+      }
+      .wifi-reset-btn:hover:not(:disabled) {
+        background: rgba(245, 158, 11, 0.24);
+      }
+      .wifi-reset-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
       }
       .percent-box {
         font-size: 3.2rem;
@@ -129,6 +149,14 @@
         </button>
       </div>
 
+      <button
+        class="wifi-reset-btn"
+        id="wifiResetBtn"
+        onclick="resetWifiDevice()"
+      >
+        RESET WI-FI THIẾT BỊ (MỞ SINHVIENAYA)
+      </button>
+
       <div class="percent-box" id="percentText">--%</div>
       <div class="bar-bg">
         <div class="bar-fill" id="barFill"></div>
@@ -149,9 +177,11 @@
       const FULL_THRESHOLD = 80;
 
       let currentPower = 0; // 0 = tắt, 1 = bật
+      let isResettingWifi = false;
 
       const powerLabel = document.getElementById("powerLabel");
       const powerBtn = document.getElementById("powerBtn");
+      const wifiResetBtn = document.getElementById("wifiResetBtn");
       const percentText = document.getElementById("percentText");
       const barFill = document.getElementById("barFill");
       const statusBox = document.getElementById("statusBox");
@@ -185,6 +215,42 @@
           errText.textContent = "";
         } catch (e) {
           errText.textContent = "Không gửi được lệnh bật/tắt lên Blynk.";
+        }
+      }
+
+      async function resetWifiDevice() {
+        if (isResettingWifi) return;
+        const ok = confirm(
+          "Xóa cấu hình Wi-Fi hiện tại và khởi động lại ESP32 về chế độ cài Wi-Fi? Thiết bị sẽ mất kết nối ngay sau đó.",
+        );
+        if (!ok) return;
+
+        isResettingWifi = true;
+        wifiResetBtn.disabled = true;
+        wifiResetBtn.textContent = "ĐANG GỬI LỆNH RESET WI-FI...";
+
+        try {
+          const res = await fetch(
+            `${BLYNK_SERVER}/external/api/update?token=${AUTH_TOKEN}&V2=1`,
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+          renderPowerUI(0);
+          deviceState.textContent = "Thiết bị: Đang ngắt kết nối...";
+          errText.textContent =
+            "Đã gửi lệnh reset Wi-Fi. ESP32 đang xóa mạng cũ và mở lại AP SinhvienAya (192.168.4.1).";
+
+          setTimeout(() => {
+            deviceState.textContent = "Thiết bị: Offline";
+            isResettingWifi = false;
+            wifiResetBtn.disabled = false;
+            wifiResetBtn.textContent = "RESET WI-FI THIẾT BỊ (MỞ SINHVIENAYA)";
+          }, 3000);
+        } catch (e) {
+          isResettingWifi = false;
+          wifiResetBtn.disabled = false;
+          wifiResetBtn.textContent = "RESET WI-FI THIẾT BỊ (MỞ SINHVIENAYA)";
+          errText.textContent = "Không gửi được lệnh reset Wi-Fi lên Blynk.";
         }
       }
 
@@ -234,7 +300,7 @@
             renderPercent(v0Text);
           }
 
-          if (connRes.ok) {
+          if (connRes.ok && !isResettingWifi) {
             const isOnline = await connRes.text();
             deviceState.textContent =
               isOnline === "true" ? "Thiết bị: Online" : "Thiết bị: Offline";
